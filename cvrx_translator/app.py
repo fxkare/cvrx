@@ -28,6 +28,7 @@ from .hotkeys import (
 from .ocr import OcrError, build_ocr_engine
 from .popup import TranslationPopup
 from .translation import TranslationError, build_fallback_translator, build_translator
+from .ui_theme import BG, configure_ttk_style
 from .window_focus import ForegroundTracker
 
 
@@ -38,14 +39,17 @@ class TranslatorApp:
     def __init__(self, single_instance=None) -> None:  # noqa: ANN001 - optional Windows guard.
         self.root = tk.Tk()
         self.root.title("CVRX Translator")
-        self.root.geometry("760x360")
-        self.root.minsize(660, 330)
+        self.root.geometry("780x430")
+        self.root.minsize(700, 390)
+        self.root.configure(background=BG)
         self.root.report_callback_exception = self._handle_tk_exception
+        configure_ttk_style(self.root)
 
         self.settings = Settings.load()
         self.clipboard = Clipboard()
         self.popup = TranslationPopup(self.root, self.clipboard)
-        self.status_var = tk.StringVar(value="Ready")
+        self.status_var = tk.StringVar(value="Hazir")
+        self.hotkey_summary_var = tk.StringVar()
         self.provider_var = tk.StringVar(value=self.settings.provider)
         self.target_var = tk.StringVar(value=self.settings.target_language)
         self.deepl_key_var = tk.StringVar(value=self.settings.deepl_api_key)
@@ -57,6 +61,7 @@ class TranslatorApp:
         self.screen_ocr_hotkey_var = tk.StringVar(value=self.settings.screen_ocr_hotkey)
         self.image_ocr_hotkey_var = tk.StringVar(value=self.settings.image_ocr_hotkey)
         self.show_main_hotkey_var = tk.StringVar(value=self.settings.show_main_hotkey)
+        self._update_hotkey_summary()
         self.ui_queue: Queue[Callable[[], None]] = Queue()
         self.foreground_tracker = ForegroundTracker()
         self.single_instance = single_instance
@@ -109,56 +114,85 @@ class TranslatorApp:
         self.root.destroy()
 
     def _build_window(self) -> None:
-        frame = ttk.Frame(self.root, padding=16)
-        frame.pack(fill="both", expand=True)
-        frame.columnconfigure(1, weight=1)
+        shell = ttk.Frame(self.root, padding=18, style="App.TFrame")
+        shell.pack(fill="both", expand=True)
+        shell.columnconfigure(0, weight=1)
 
-        title = ttk.Label(frame, text="CVRX Translator", font=("Segoe UI", 16, "bold"))
-        title.grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 12))
+        header = ttk.Frame(shell, padding=(20, 16), style="Header.TFrame")
+        header.grid(row=0, column=0, sticky="ew")
+        header.columnconfigure(0, weight=1)
+        ttk.Label(header, text="CVRX Translator", style="Title.TLabel").grid(
+            row=0, column=0, sticky="w"
+        )
+        ttk.Label(
+            header,
+            text="Ekrandaki secili metni, resmi veya OCR alanini hizli cevirir.",
+            style="Subtitle.TLabel",
+        ).grid(row=1, column=0, sticky="w", pady=(4, 0))
 
-        ttk.Label(frame, text="Provider").grid(row=1, column=0, sticky="w", pady=4)
+        panel = ttk.Frame(shell, padding=18, style="Panel.TFrame")
+        panel.grid(row=1, column=0, sticky="nsew", pady=(14, 0))
+        panel.columnconfigure(1, weight=1)
+        shell.rowconfigure(1, weight=1)
+
+        ttk.Label(panel, text="Ceviri ayarlari", style="Section.TLabel").grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(0, 12)
+        )
+        ttk.Label(panel, text="Provider", style="Field.TLabel").grid(row=1, column=0, sticky="w", pady=5)
         provider = ttk.Combobox(
-            frame,
+            panel,
             textvariable=self.provider_var,
             values=("google_free", "none", "deepl", "microsoft", "libretranslate"),
             state="readonly",
         )
-        provider.grid(row=1, column=1, sticky="ew", pady=4)
+        provider.grid(row=1, column=1, sticky="ew", pady=5)
 
-        ttk.Label(frame, text="Target language").grid(row=2, column=0, sticky="w", pady=4)
-        target = ttk.Entry(frame, textvariable=self.target_var)
-        target.grid(row=2, column=1, sticky="ew", pady=4)
+        ttk.Label(panel, text="Hedef dil", style="Field.TLabel").grid(row=2, column=0, sticky="w", pady=5)
+        target = ttk.Entry(panel, textvariable=self.target_var)
+        target.grid(row=2, column=1, sticky="ew", pady=5)
 
-        actions = ttk.Frame(frame)
-        actions.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(18, 6))
-        ttk.Button(actions, text="Translate selection", command=self.translate_selection).pack(
+        actions = ttk.Frame(panel, style="ToolRow.TFrame")
+        actions.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(18, 8))
+        ttk.Button(
+            actions,
+            text="Metni cevir",
+            command=self.translate_selection,
+            style="Primary.TButton",
+        ).pack(
             side="left", padx=(0, 8)
         )
-        ttk.Button(actions, text="Screen OCR", command=self.screen_ocr).pack(
+        ttk.Button(actions, text="Ekran OCR", command=self.screen_ocr, style="Secondary.TButton").pack(
             side="left", padx=(0, 8)
         )
-        ttk.Button(actions, text="Image OCR", command=self.image_ocr).pack(
+        ttk.Button(actions, text="Resim OCR", command=self.image_ocr, style="Secondary.TButton").pack(
             side="left", padx=(0, 8)
         )
 
-        tools = ttk.Frame(frame)
-        tools.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(2, 8))
-        ttk.Button(tools, text="Settings", command=self.open_settings_window).pack(
-            side="left", padx=(0, 8)
-        )
-        ttk.Button(tools, text="Hotkeys", command=self.open_hotkeys_window).pack(
-            side="left", padx=(0, 8)
-        )
-        ttk.Button(tools, text="Info", command=self.open_info_window).pack(
-            side="left", padx=(0, 8)
-        )
-        ttk.Button(tools, text="Hide", command=self.hide_to_background).pack(
-            side="left", padx=(0, 8)
-        )
-        ttk.Button(tools, text="Exit", command=self.exit_application).pack(side="left")
+        ttk.Label(
+            panel,
+            textvariable=self.hotkey_summary_var,
+            style="Muted.TLabel",
+        ).grid(row=4, column=0, columnspan=2, sticky="w", pady=(0, 14))
 
-        status = ttk.Label(frame, textvariable=self.status_var, foreground="#555555")
-        status.grid(row=5, column=0, columnspan=2, sticky="ew", pady=(12, 0))
+        tools = ttk.Frame(panel, style="ToolRow.TFrame")
+        tools.grid(row=5, column=0, columnspan=2, sticky="ew", pady=(0, 8))
+        ttk.Button(tools, text="Ayarlar", command=self.open_settings_window, style="Quiet.TButton").pack(
+            side="left", padx=(0, 8)
+        )
+        ttk.Button(tools, text="Kisayollar", command=self.open_hotkeys_window, style="Quiet.TButton").pack(
+            side="left", padx=(0, 8)
+        )
+        ttk.Button(tools, text="Bilgi", command=self.open_info_window, style="Quiet.TButton").pack(
+            side="left", padx=(0, 8)
+        )
+        ttk.Button(tools, text="Gizle", command=self.hide_to_background, style="Quiet.TButton").pack(
+            side="left", padx=(0, 8)
+        )
+        ttk.Button(tools, text="Cikis", command=self.exit_application, style="Danger.TButton").pack(side="left")
+
+        status_bar = ttk.Frame(panel, padding=(12, 9), style="Status.TFrame")
+        status_bar.grid(row=6, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        ttk.Label(status_bar, textvariable=self.status_var, style="Status.TLabel").pack(side="left")
 
     def open_settings_window(self) -> None:
         if self.settings_window and self.settings_window.winfo_exists():
@@ -168,58 +202,79 @@ class TranslatorApp:
 
         window = tk.Toplevel(self.root)
         self.settings_window = window
-        window.title("CVRX Settings")
-        window.geometry("680x360+140+120")
-        window.minsize(560, 320)
+        window.title("CVRX Ayarlar")
+        window.geometry("700x460+140+120")
+        window.minsize(600, 400)
+        window.configure(background=BG)
         window.protocol("WM_DELETE_WINDOW", self._close_settings_window)
         window.bind("<Escape>", lambda _event: self._close_settings_window())
 
-        frame = ttk.Frame(window, padding=16)
-        frame.pack(fill="both", expand=True)
-        frame.columnconfigure(1, weight=1)
+        shell = ttk.Frame(window, padding=16, style="App.TFrame")
+        shell.pack(fill="both", expand=True)
+        shell.columnconfigure(0, weight=1)
 
-        ttk.Label(frame, text="Provider Settings", font=("Segoe UI", 12, "bold")).grid(
+        header = ttk.Frame(shell, padding=(18, 14), style="Header.TFrame")
+        header.grid(row=0, column=0, sticky="ew")
+        ttk.Label(header, text="Ayarlar", style="Title.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(
+            header,
+            text="Ceviri servisleri ve OCR motoru burada duzenlenir.",
+            style="Subtitle.TLabel",
+        ).grid(row=1, column=0, sticky="w", pady=(4, 0))
+
+        frame = ttk.Frame(shell, padding=18, style="Panel.TFrame")
+        frame.grid(row=1, column=0, sticky="nsew", pady=(12, 0))
+        frame.columnconfigure(1, weight=1)
+        shell.rowconfigure(1, weight=1)
+
+        ttk.Label(frame, text="Provider Settings", style="Section.TLabel").grid(
             row=0, column=0, columnspan=2, sticky="w", pady=(0, 12)
         )
-        ttk.Label(frame, text="DeepL API key").grid(row=1, column=0, sticky="w", pady=4)
+        ttk.Label(frame, text="DeepL API key", style="Field.TLabel").grid(row=1, column=0, sticky="w", pady=4)
         ttk.Entry(frame, textvariable=self.deepl_key_var, show="*").grid(
             row=1, column=1, sticky="ew", pady=4
         )
-        ttk.Label(frame, text="Microsoft key").grid(row=2, column=0, sticky="w", pady=4)
+        ttk.Label(frame, text="Microsoft key", style="Field.TLabel").grid(row=2, column=0, sticky="w", pady=4)
         ttk.Entry(frame, textvariable=self.microsoft_key_var, show="*").grid(
             row=2, column=1, sticky="ew", pady=4
         )
-        ttk.Label(frame, text="Microsoft region").grid(row=3, column=0, sticky="w", pady=4)
+        ttk.Label(frame, text="Microsoft region", style="Field.TLabel").grid(row=3, column=0, sticky="w", pady=4)
         ttk.Entry(frame, textvariable=self.microsoft_region_var).grid(
             row=3, column=1, sticky="ew", pady=4
         )
 
-        ttk.Label(frame, text="OCR Settings", font=("Segoe UI", 12, "bold")).grid(
+        ttk.Label(frame, text="OCR Settings", style="Section.TLabel").grid(
             row=4, column=0, columnspan=2, sticky="w", pady=(16, 8)
         )
-        ttk.Label(frame, text="OCR provider").grid(row=5, column=0, sticky="w", pady=4)
+        ttk.Label(frame, text="OCR provider", style="Field.TLabel").grid(row=5, column=0, sticky="w", pady=4)
         ttk.Combobox(
             frame,
             textvariable=self.ocr_provider_var,
             values=("auto", "windows", "tesseract"),
             state="readonly",
         ).grid(row=5, column=1, sticky="ew", pady=4)
-        ttk.Label(frame, text="Windows OCR language").grid(row=6, column=0, sticky="w", pady=4)
+        ttk.Label(frame, text="Windows OCR language", style="Field.TLabel").grid(
+            row=6, column=0, sticky="w", pady=4
+        )
         ttk.Entry(frame, textvariable=self.windows_ocr_language_var).grid(
             row=6, column=1, sticky="ew", pady=4
         )
 
-        ttk.Label(frame, text="Settings file").grid(row=7, column=0, sticky="nw", pady=(16, 4))
-        ttk.Label(frame, text=str(default_settings_path()), wraplength=460).grid(
+        ttk.Label(frame, text="Settings file", style="Field.TLabel").grid(
+            row=7, column=0, sticky="nw", pady=(16, 4)
+        )
+        ttk.Label(frame, text=str(default_settings_path()), wraplength=460, style="Muted.TLabel").grid(
             row=7, column=1, sticky="w", pady=(16, 4)
         )
 
-        actions = ttk.Frame(frame)
+        actions = ttk.Frame(frame, style="ToolRow.TFrame")
         actions.grid(row=8, column=1, sticky="w", pady=(14, 0))
-        ttk.Button(actions, text="Save settings", command=self.save_settings).pack(
+        ttk.Button(actions, text="Kaydet", command=self.save_settings, style="Primary.TButton").pack(
             side="left", padx=(0, 8)
         )
-        ttk.Button(actions, text="Close", command=self._close_settings_window).pack(side="left")
+        ttk.Button(actions, text="Kapat", command=self._close_settings_window, style="Quiet.TButton").pack(
+            side="left"
+        )
 
     def _close_settings_window(self) -> None:
         if self.settings_window and self.settings_window.winfo_exists():
@@ -234,47 +289,68 @@ class TranslatorApp:
 
         window = tk.Toplevel(self.root)
         self.hotkeys_window = window
-        window.title("CVRX Hotkeys")
-        window.geometry("680x330+170+150")
-        window.minsize(560, 300)
+        window.title("CVRX Kisayollar")
+        window.geometry("700x430+170+150")
+        window.minsize(600, 380)
+        window.configure(background=BG)
         window.protocol("WM_DELETE_WINDOW", self._close_hotkeys_window)
         window.bind("<Escape>", lambda _event: self._close_hotkeys_window())
 
-        frame = ttk.Frame(window, padding=16)
-        frame.pack(fill="both", expand=True)
-        frame.columnconfigure(1, weight=1)
+        shell = ttk.Frame(window, padding=16, style="App.TFrame")
+        shell.pack(fill="both", expand=True)
+        shell.columnconfigure(0, weight=1)
 
-        ttk.Label(frame, text="Hotkeys", font=("Segoe UI", 12, "bold")).grid(
+        header = ttk.Frame(shell, padding=(18, 14), style="Header.TFrame")
+        header.grid(row=0, column=0, sticky="ew")
+        ttk.Label(header, text="Kisayollar", style="Title.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(
+            header,
+            text="Windows tarafindan alinabilen global tus kombinasyonlarini belirleyin.",
+            style="Subtitle.TLabel",
+        ).grid(row=1, column=0, sticky="w", pady=(4, 0))
+
+        frame = ttk.Frame(shell, padding=18, style="Panel.TFrame")
+        frame.grid(row=1, column=0, sticky="nsew", pady=(12, 0))
+        frame.columnconfigure(1, weight=1)
+        shell.rowconfigure(1, weight=1)
+
+        ttk.Label(frame, text="Hotkey Settings", style="Section.TLabel").grid(
             row=0, column=0, columnspan=2, sticky="w", pady=(0, 12)
         )
-        ttk.Label(frame, text="Translate selected text").grid(row=1, column=0, sticky="w", pady=4)
+        ttk.Label(frame, text="Translate selected text", style="Field.TLabel").grid(
+            row=1, column=0, sticky="w", pady=4
+        )
         ttk.Entry(frame, textvariable=self.translate_hotkey_var).grid(
             row=1, column=1, sticky="ew", pady=4
         )
-        ttk.Label(frame, text="Screen OCR").grid(row=2, column=0, sticky="w", pady=4)
+        ttk.Label(frame, text="Screen OCR", style="Field.TLabel").grid(row=2, column=0, sticky="w", pady=4)
         ttk.Entry(frame, textvariable=self.screen_ocr_hotkey_var).grid(
             row=2, column=1, sticky="ew", pady=4
         )
-        ttk.Label(frame, text="Image OCR").grid(row=3, column=0, sticky="w", pady=4)
+        ttk.Label(frame, text="Image OCR", style="Field.TLabel").grid(row=3, column=0, sticky="w", pady=4)
         ttk.Entry(frame, textvariable=self.image_ocr_hotkey_var).grid(
             row=3, column=1, sticky="ew", pady=4
         )
-        ttk.Label(frame, text="Show main window").grid(row=4, column=0, sticky="w", pady=4)
+        ttk.Label(frame, text="Show main window", style="Field.TLabel").grid(
+            row=4, column=0, sticky="w", pady=4
+        )
         ttk.Entry(frame, textvariable=self.show_main_hotkey_var).grid(
             row=4, column=1, sticky="ew", pady=4
         )
         ttk.Label(
             frame,
             text="Examples: Ctrl+Alt+C, Ctrl+Alt+T, Ctrl+Alt+R, Ctrl+Alt+Shift+O, Alt+T",
-            foreground="#555555",
+            style="Muted.TLabel",
         ).grid(row=5, column=1, sticky="w", pady=(4, 10))
 
-        actions = ttk.Frame(frame)
+        actions = ttk.Frame(frame, style="ToolRow.TFrame")
         actions.grid(row=6, column=1, sticky="w", pady=(10, 0))
-        ttk.Button(actions, text="Save hotkeys", command=self.save_settings).pack(
+        ttk.Button(actions, text="Kaydet", command=self.save_settings, style="Primary.TButton").pack(
             side="left", padx=(0, 8)
         )
-        ttk.Button(actions, text="Close", command=self._close_hotkeys_window).pack(side="left")
+        ttk.Button(actions, text="Kapat", command=self._close_hotkeys_window, style="Quiet.TButton").pack(
+            side="left"
+        )
 
     def _close_hotkeys_window(self) -> None:
         if self.hotkeys_window and self.hotkeys_window.winfo_exists():
@@ -289,39 +365,59 @@ class TranslatorApp:
 
         window = tk.Toplevel(self.root)
         self.info_window = window
-        window.title("CVRX Info")
-        window.geometry("560x260+200+180")
-        window.minsize(460, 220)
+        window.title("CVRX Bilgi")
+        window.geometry("600x320+200+180")
+        window.minsize(500, 280)
+        window.configure(background=BG)
         window.protocol("WM_DELETE_WINDOW", self._close_info_window)
         window.bind("<Escape>", lambda _event: self._close_info_window())
 
-        frame = ttk.Frame(window, padding=18)
-        frame.pack(fill="both", expand=True)
-        frame.columnconfigure(0, weight=1)
+        shell = ttk.Frame(window, padding=16, style="App.TFrame")
+        shell.pack(fill="both", expand=True)
+        shell.columnconfigure(0, weight=1)
 
-        ttk.Label(frame, text="CVRX Translator", font=("Segoe UI", 16, "bold")).grid(
-            row=0, column=0, sticky="w", pady=(0, 12)
+        header = ttk.Frame(shell, padding=(18, 14), style="Header.TFrame")
+        header.grid(row=0, column=0, sticky="ew")
+        ttk.Label(header, text="CVRX Translator", style="Title.TLabel").grid(
+            row=0, column=0, sticky="w"
         )
+        ttk.Label(header, text="Masaustu icin hizli ceviri yardimcisi.", style="Subtitle.TLabel").grid(
+            row=1, column=0, sticky="w", pady=(4, 0)
+        )
+
+        frame = ttk.Frame(shell, padding=18, style="Panel.TFrame")
+        frame.grid(row=1, column=0, sticky="nsew", pady=(12, 0))
+        frame.columnconfigure(0, weight=1)
+        shell.rowconfigure(1, weight=1)
+
         ttk.Label(
             frame,
             text="sybaskan tarafından Codex aracılığıyla geliştirilmiştir.",
-            font=("Segoe UI", 10),
-        ).grid(row=1, column=0, sticky="w", pady=(0, 8))
-        ttk.Label(frame, text=f"Github: {GITHUB_URL}", wraplength=500).grid(
-            row=2, column=0, sticky="w", pady=(0, 14)
+            style="Field.TLabel",
+        ).grid(row=0, column=0, sticky="w", pady=(0, 8))
+        ttk.Label(frame, text=f"GitHub: {GITHUB_URL}", wraplength=500, style="Muted.TLabel").grid(
+            row=1, column=0, sticky="w", pady=(0, 14)
         )
 
-        actions = ttk.Frame(frame)
-        actions.grid(row=3, column=0, sticky="w")
-        ttk.Button(actions, text="Open GitHub", command=lambda: webbrowser.open(GITHUB_URL)).pack(
+        actions = ttk.Frame(frame, style="ToolRow.TFrame")
+        actions.grid(row=2, column=0, sticky="w")
+        ttk.Button(
+            actions,
+            text="GitHub ac",
+            command=lambda: webbrowser.open(GITHUB_URL),
+            style="Primary.TButton",
+        ).pack(
             side="left", padx=(0, 8)
         )
         ttk.Button(
             actions,
-            text="Copy GitHub",
+            text="Linki kopyala",
             command=lambda: self.clipboard.set_text(GITHUB_URL),
+            style="Quiet.TButton",
         ).pack(side="left", padx=(0, 8))
-        ttk.Button(actions, text="Close", command=self._close_info_window).pack(side="left")
+        ttk.Button(actions, text="Kapat", command=self._close_info_window, style="Quiet.TButton").pack(
+            side="left"
+        )
 
     def _close_info_window(self) -> None:
         if self.info_window and self.info_window.winfo_exists():
@@ -524,6 +620,16 @@ class TranslatorApp:
         self.screen_ocr_hotkey_var.set(screen_ocr)
         self.image_ocr_hotkey_var.set(image_ocr)
         self.show_main_hotkey_var.set(show_main)
+        self._update_hotkey_summary()
+
+    def _update_hotkey_summary(self) -> None:
+        self.hotkey_summary_var.set(
+            "Kisayollar: "
+            f"{self.settings.translate_selection_hotkey} metin, "
+            f"{self.settings.screen_ocr_hotkey} ekran, "
+            f"{self.settings.image_ocr_hotkey} resim, "
+            f"{self.settings.show_main_hotkey} ana pencere"
+        )
 
     def _apply_hotkeys(self, bindings: dict[int, HotkeyBinding], show_warning: bool) -> bool:
         if self.hotkeys:
