@@ -50,7 +50,7 @@ The packaged app is created at `dist\CVRXTranslator\CVRXTranslator.exe`.
 
 sybaskan tarafindan Codex araciligiyla gelistirilmistir.
 
-GitHub: <https://github.com/sybaskan/cvrx>
+GitHub: <https://github.com/fxkare/cvrx>
 
 ## Configuration
 

@@ -31,7 +31,7 @@ from .translation import TranslationError, build_fallback_translator, build_tran
 from .window_focus import ForegroundTracker
 
 
-GITHUB_URL = "https://github.com/sybaskan/cvrx"
+GITHUB_URL = "https://github.com/fxkare/cvrx"
 
 
 class TranslatorApp:
