@@ -1,0 +1,23 @@
+{
+  "provider": "google_free",
+  "target_language": "TR",
+  "source_language": "",
+  "fallback_to_google_web": true,
+  "browser_command": "",
+  "deepl_api_key": "",
+  "deepl_use_free_api": true,
+  "microsoft_key": "",
+  "microsoft_region": "",
+  "libretranslate_url": "http://localhost:5000/translate",
+  "ocr_provider": "auto",
+  "windows_ocr_language": "tr",
+  "powershell_command": "powershell.exe",
+  "ocr_languages": "eng+tur",
+  "tesseract_command": "tesseract",
+  "mouse_region_width": 760,
+  "mouse_region_height": 320,
+  "translate_selection_hotkey": "Ctrl+Alt+T",
+  "screen_ocr_hotkey": "Ctrl+Alt+O",
+  "image_ocr_hotkey": "Ctrl+Alt+R",
+  "show_main_hotkey": "Ctrl+Alt+C"
+}
